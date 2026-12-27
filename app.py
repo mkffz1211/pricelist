@@ -52,6 +52,8 @@ HOME_TEAMS = [
     "Tottenham Hotspur",
     "Manchester United",
     "Manchester City",
+    "Fulham",
+    "Crystal Palace",
 ]
 
 # Fixtures that have already been played. Each entry is (home, away).
@@ -328,6 +330,20 @@ HOME_FIXTURES = {
         (datetime.date(2027, 5, 1), "Brentford", "PL"),
         (datetime.date(2027, 5, 8), "Liverpool", "PL"),
         (datetime.date(2027, 5, 23), "Aston Villa", "PL"),
+    ],
+    "Fulham": [
+        (datetime.date(2027, 1, 6), "Tottenham Hotspur", "PL"),
+        (datetime.date(2027, 2, 7), "Manchester City", "PL"),
+        (datetime.date(2027, 2, 27), "Leeds United", "PL"),
+        (datetime.date(2027, 4, 24), "Brentford", "PL"),
+        (datetime.date(2027, 5, 15), "Hull City", "PL"),
+        (datetime.date(2027, 5, 30), "Manchester United", "PL"),
+    ],
+    "Crystal Palace": [
+        (datetime.date(2027, 4, 17), "Manchester City", "PL"),
+        (datetime.date(2027, 5, 1), "Aston Villa", "PL"),
+        (datetime.date(2027, 5, 15), "Brighton and Hove Albion", "PL"),
+        (datetime.date(2027, 5, 30), "Leeds United", "PL"),
     ],
 }
 
