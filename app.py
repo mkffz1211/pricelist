@@ -902,9 +902,28 @@ def get_or_resolve_fixture(home_team, away_team, custom_url):
     return fixture_url, fixture_error
 
 
+def save_settings_from_form(form):
+    """Save seat arrangement, price filter and margin from a submitted form."""
+    mode = form.get("mode", "").strip()
+    if mode in SEAT_MODES:
+        session["seat_mode"] = mode
+
+    price_mode = form.get("price_mode", "").strip()
+    if price_mode in PRICE_MODES:
+        session["price_mode"] = price_mode
+
+    try:
+        m = int(form.get("margin", DEFAULT_MARGIN))
+    except (TypeError, ValueError):
+        m = DEFAULT_MARGIN
+    m = round(m / MARGIN_STEP) * MARGIN_STEP
+    session["margin"] = int(max(MARGIN_MIN, min(MARGIN_MAX, m)))
+
+
 def get_query_state(form=None):
-    """POST: take the form and remember it. GET: reuse the last saved search."""
+    """POST: save the settings and the search. GET: reuse the last saved search."""
     if form is not None:
+        save_settings_from_form(form)
         q = {
             "home_team": form.get("home_team", "").strip(),
             "away_team": form.get("away_team", "").strip(),
@@ -1056,10 +1075,10 @@ PAGE_TEMPLATE = """
 
   <!-- Settings -->
   <section class="glass p-5 sm:p-6 mb-5">
-    <form id="settingsForm" method="POST" action="/settings" class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
       <div>
         <label class="lbl block mb-2">Seats arrangement</label>
-        <select name="mode" class="field" onchange="this.form.submit()">
+        <select name="mode" form="searchForm" class="field">
           {% for key, cfg in seat_modes.items() %}
           <option value="{{ key }}" {% if key == seat_mode %}selected{% endif %}>{{ cfg.label }}</option>
           {% endfor %}
@@ -1067,7 +1086,7 @@ PAGE_TEMPLATE = """
       </div>
       <div>
         <label class="lbl block mb-2">Price filter</label>
-        <select name="price_mode" class="field" onchange="this.form.submit()">
+        <select name="price_mode" form="searchForm" class="field">
           {% for key, cfg in price_modes.items() %}
           <option value="{{ key }}" {% if key == price_mode %}selected{% endif %}>{{ cfg.label }}</option>
           {% endfor %}
@@ -1078,15 +1097,14 @@ PAGE_TEMPLATE = """
           <label class="lbl">Margin</label>
           <span id="marginVal" class="text-sm font-extrabold text-emerald-400">+£{{ margin }}</span>
         </div>
-        <input type="range" name="margin" min="{{ margin_min }}" max="{{ margin_max }}" step="{{ margin_step }}" value="{{ margin }}"
-          oninput="document.getElementById('marginVal').textContent = '+£' + this.value"
-          onchange="this.form.submit()">
+        <input type="range" name="margin" form="searchForm" min="{{ margin_min }}" max="{{ margin_max }}" step="{{ margin_step }}" value="{{ margin }}"
+          oninput="document.getElementById('marginVal').textContent = '+£' + this.value">
         <div class="flex justify-between text-[10px] text-slate-500">
           <span>£{{ margin_min }}</span><span>£100</span><span>£{{ margin_max }}</span>
         </div>
       </div>
-    </form>
-    <p class="text-[11px] text-slate-500 mt-4">Margin is added to the final prices in the message only.</p>
+    </div>
+    <p class="text-[11px] text-slate-500 mt-4">Settings apply when you press the button below.</p>
   </section>
 
   <!-- Search -->
@@ -1094,7 +1112,7 @@ PAGE_TEMPLATE = """
     <div class="mb-5">
       <h2 class="text-xl font-extrabold text-white">{{ heading }}</h2>
     </div>
-    <form method="POST" class="search-form space-y-4">
+    <form id="searchForm" method="POST" class="search-form space-y-4">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label class="lbl block mb-2">Home team 🏠</label>
