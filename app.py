@@ -2,7 +2,8 @@
 Internal Ticket Price Lookup Tool
 ----------------------------------
 Pick a home team; the away dropdown lists only the clubs that team plays
-AT HOME (Premier League from LiveScore + Champions League from the fixture list).
+AT HOME (Premier League, Champions League and FA Cup from football-data.org,
+with LiveScore and the built-in list as fallback).
 Get a price list, base prices, or a WhatsApp-style customer message.
 
 HOW TO RUN:
@@ -21,6 +22,7 @@ import datetime
 import secrets
 import concurrent.futures
 import json
+import os
 import threading
 import time
 
@@ -91,6 +93,7 @@ BASE_DOMAIN = "https://www.livefootballtickets.com/us/fixtures/"
 URL_SUFFIX = {
     "premier_league": "english-premier-league",
     "champions_league": "champions-league",
+    "fa_cup": "fa-cup",
 }
 
 # Some team names don't slugify cleanly.
@@ -181,10 +184,99 @@ LIVESCORE_NAME_ALIASES = {
     "Bayern München": "Bayern Munich",
     "Paris SG": "Paris Saint-Germain",
     "PSG": "Paris Saint-Germain",
+    "Club Atlético de Madrid": "Atlético de Madrid",
+    "Sporting Clube de Portugal": "Sporting CP",
+    "FC Bayern München": "Bayern Munich",
+    "FC Internazionale Milano": "Inter Milan",
+    "Sabah": "Sabah KF",
 }
 
 _LIVESCORE_CACHE = {}
 _LIVESCORE_LOCK = threading.Lock()
+
+# ---------------------------------------------------------------------------
+# football-data.org: Premier League (PL), Champions League (CL), FA Cup (FAC)
+# Free key: https://www.football-data.org/client/register
+# Set FOOTBALL_DATA_TOKEN as an environment variable, or paste the key below.
+# ---------------------------------------------------------------------------
+
+FOOTBALL_DATA_TOKEN = os.environ.get("FOOTBALL_DATA_TOKEN", "53dcec5ac0ea47e8b2db5ce5477ad827")
+API_COMPETITIONS = ("PL", "CL", "FAC")
+API_CACHE_SECONDS = 3600
+_API_CACHE = {}   # {competition_code: (time, matches)}
+_API_COMP = {}    # {(home_team, away_team): competition_code}
+_API_LOCK = threading.Lock()
+
+
+def _api_team_name(team):
+    """'Arsenal FC' -> 'Arsenal', 'AFC Bournemouth' -> 'Bournemouth', then aliases."""
+    name = (team or {}).get("name") or ""
+    name = re.sub(r"^AFC\s+", "", name)
+    name = re.sub(r"\s+(FC|AFC|CF|FK|SK)$", "", name).strip()
+    return canonical_team(name)
+
+
+def _fetch_competition_matches(code):
+    """All matches for one competition, cached for an hour. Raises on error."""
+    now = time.time()
+    with _API_LOCK:
+        hit = _API_CACHE.get(code)
+    if hit and now - hit[0] < API_CACHE_SECONDS:
+        return hit[1]
+    resp = http.get(
+        f"https://api.football-data.org/v4/competitions/{code}/matches",
+        headers={"X-Auth-Token": FOOTBALL_DATA_TOKEN},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    matches = resp.json().get("matches", [])
+    with _API_LOCK:
+        _API_CACHE[code] = (now, matches)
+    return matches
+
+
+def fetch_api_home_fixtures(home_team):
+    """[(date, away_team)] for home_team's HOME matches across PL, CL and FA Cup,
+    sorted by date. Returns None if the API is not set up or every request failed,
+    so the app falls back to LiveScore and the built-in list."""
+    if not home_team or FOOTBALL_DATA_TOKEN == "PASTE_YOUR_KEY_HERE":
+        return None
+    home_key = _norm(home_team)
+    found = []
+    any_ok = False
+    for code in API_COMPETITIONS:
+        try:
+            matches = _fetch_competition_matches(code)
+        except Exception as e:
+            print(f"[football-data] {code} failed: {e}")
+            continue
+        any_ok = True
+        for m in matches:
+            home = _api_team_name(m.get("homeTeam"))
+            away = _api_team_name(m.get("awayTeam"))
+            match_date = _to_date(m.get("utcDate"))
+            if not (home and away and match_date) or _norm(home) != home_key:
+                continue
+            found.append((match_date, away, code))
+    if not any_ok:
+        return None
+    found.sort(key=lambda f: f[0])
+    fixtures = []
+    for match_date, away, code in found:
+        _API_COMP.setdefault((home_team, away), code)
+        fixtures.append((match_date, away))
+    return fixtures
+
+
+def competition_url_suffix(home_team, away_team):
+    """Which livefootballtickets URL suffix to use for this fixture."""
+    fetch_api_home_fixtures(home_team)  # fills _API_COMP when the API is set up
+    code = _API_COMP.get((home_team, away_team))
+    if code == "CL" or (code is None and is_cl_fixture(home_team, away_team)):
+        return URL_SUFFIX["champions_league"]
+    if code == "FAC":
+        return URL_SUFFIX["fa_cup"]
+    return URL_SUFFIX["premier_league"]
 
 # ALL HOME fixtures per club: (date, away_team, competition). comp is "PL" or "CL".
 # Past dates are dropped automatically in away_teams_for().
@@ -440,15 +532,20 @@ def away_teams_for(home_team):
         return []
     today = datetime.date.today()
     excluded = {away for h, away in PLAYED_FIXTURES if h == home_team}
-    try:
-        fixtures = list(fetch_livescore_fixtures(home_team))
-    except Exception as e:
-        print(f"[away list] LiveScore failed for {home_team}: {e}")
-        fixtures = []
-    fixtures += [(d, a) for d, a, _ in HOME_FIXTURES.get(home_team, [])]
+    api_fixtures = fetch_api_home_fixtures(home_team)
+    if api_fixtures is not None:
+        fixtures = list(api_fixtures)
+    else:
+        try:
+            fixtures = list(fetch_livescore_fixtures(home_team))
+        except Exception as e:
+            print(f"[away list] LiveScore failed for {home_team}: {e}")
+            fixtures = []
+        fixtures += [(d, a) for d, a, _ in HOME_FIXTURES.get(home_team, [])]
     fixtures.sort(key=lambda f: (f[0] is None, f[0] or datetime.date.max))
     names = []
     for match_date, away in fixtures:
+        # Kept on its match day; removed only once the match day is past.
         if match_date and match_date < today:
             continue
         if away in excluded or away in names:
@@ -895,7 +992,7 @@ def resolve_fixture(home_team, away_team, custom_url):
     if custom_url:
         return custom_url, None
     if home_team and away_team:
-        suffix = URL_SUFFIX["champions_league" if is_cl_fixture(home_team, away_team) else "premier_league"]
+        suffix = competition_url_suffix(home_team, away_team)
         fixture_url = find_fixture_url(home_team, away_team, suffix)
         if not fixture_url:
             return None, (
