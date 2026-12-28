@@ -897,24 +897,25 @@ def get_raw_prices(home_team, fixture_url, qty, seated_together, category_map):
     return raw
 
 
-def aggregate(entries, mode):
-    """Turn a stand's listing prices into one base price.
-    lowest  -> the cheapest price on the page (unchanged).
-    average -> mean of the first 3 prices in page order (not sorted)."""
-    if not entries:
-        return None, None
-    currency = entries[0][1]
+def aggregate_category(raw, cat_ids, mode):
+    """Base price for one category (which may span several stand IDs).
+    lowest  -> the cheapest price across all of the category's IDs (unchanged).
+    average -> take the first 3 listings of each ID (page order), pool them,
+               then average the 3 LOWEST prices in that pool."""
     if mode == "lowest":
-        return min(p for p, _ in entries), currency
-    first3 = entries[:3]
-    return round(sum(p for p, _ in first3) / len(first3), 2), currency
+        entries = [e for cid in cat_ids for e in raw.get(cid, [])]
+        if not entries:
+            return None, None
+        return min(p for p, _ in entries), entries[0][1]
 
-
-def pooled(raw, cat_ids):
-    entries = []
+    pool = []
     for cid in cat_ids:
-        entries.extend(raw.get(cid, []))
-    return entries
+        pool.extend(raw.get(cid, [])[:3])
+    if not pool:
+        return None, None
+    lowest3 = sorted(pool, key=lambda e: e[0])[:3]
+    avg = round(sum(p for p, _ in lowest3) / len(lowest3), 2)
+    return avg, pool[0][1]
 
 
 def derive_price_list(raw, category_map, mode):
@@ -922,7 +923,7 @@ def derive_price_list(raw, category_map, mode):
     label_prices = {}
     for label, cat_ids, formula in category_map:
         if cat_ids is not None:
-            label_prices[label] = aggregate(pooled(raw, cat_ids), mode)
+            label_prices[label] = aggregate_category(raw, cat_ids, mode)
 
     final = []
     for label, cat_ids, formula in category_map:
@@ -959,7 +960,7 @@ def derive_stand_price_list(raw, home_team, mode):
     names = TEAM_STAND_NAMES.get(home_team, {})
     results = []
     for cat_id, entries in raw.items():
-        amount, currency = aggregate(entries, mode)
+        amount, currency = aggregate_category(raw, [cat_id], mode)
         results.append({
             "id": cat_id,
             "name": names.get(cat_id, f"Category {cat_id}"),
