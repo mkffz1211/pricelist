@@ -628,6 +628,22 @@ TEAM_CATEGORY_MAPS = {
         ("A",    [12710], None),
         ("A+",   [12712, 13575], None),
     ],
+    "Fulham": [
+        ("D",    [693, 694, 690], None),
+        ("B",    [1202, 1200, 1204], None),
+        ("A",    [1203, 1201, 1205], None),
+        ("A+",   None, ("A", 1.3)),
+        ("VIP+", [11438, 697], None),
+        ("E",    [200], None),
+    ],
+    "Crystal Palace": [
+        ("D",    [197, 192], None),
+        ("D+",   [198, 199], None),
+        ("A",    [193, 195, 194], None),
+        ("A+",   None, ("A", 1.3)),
+        ("VIP+", [13936], None),
+        ("E",    [200], None),
+    ],
 }
 
 # Real stand/category names per team, keyed by category ID.
@@ -742,6 +758,32 @@ TEAM_STAND_NAMES = {
         154: "Premium Seats Middle Tier",
         153: "Premium Seats Upper Tier",
         148: "South Stand",
+    },
+    "Fulham": {
+        693: "Hammersmith End",
+        1203: "Johnny Haynes Stand Lower",
+        1202: "Johnny Haynes Stand Upper",
+        1201: "Longside Lower",
+        1200: "Longside Upper",
+        11438: "Matchday Plus Hospitality",
+        694: "Putney End",
+        1205: "Riverside Stand Lower",
+        1204: "Riverside Stand Upper",
+        690: "Shortside",
+        697: "VIP Hospitality",
+        696: "Away Section",
+    },
+    "Crystal Palace": {
+        13936: "1861 Lounge Hospitality",
+        194: "Arthur Wait Stand",
+        200: "Away Section",
+        198: "Holmesdale Road Lower Tier",
+        197: "Holmesdale Road Upper Tier",
+        193: "Longside",
+        195: "Main Stand",
+        201: "Premium Seats",
+        192: "Shortside",
+        199: "Whitehorse Lane Stand",
     },
 }
 
